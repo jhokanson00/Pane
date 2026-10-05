@@ -317,7 +317,9 @@ Xcode 26 or later (accept its license once with `sudo xcodebuild -license accept
 
 `./scripts/create-signing-cert.sh` (optional, once) creates a free local signing identity
 so macOS remembers Pane's permissions between rebuilds. Without it, macOS asks for Screen
-Recording access again after every build.
+Recording access again after every build. Builds you make this way are never signed with
+the Developer ID, even if it's in your keychain: only `release.sh` uses it, so a build
+of whatever happens to be checked out can't pass as a real Pane.
 
 ### Releasing
 
@@ -343,6 +345,12 @@ XML; and the app inside the `.dmg`: team, hardened runtime, camera and microphon
 its only entitlements, no library paths outside the app, the feed URL and update
 settings, notarization. Changing the key needs a new `SUFeedURL` as well, since a feed
 carries one signature and copies of Pane with the old key would stop updating.
+
+The release keys can be kept out of the login keychain, where anything running as you
+can use them. `scripts/setup-release-keychain.sh <backup file>` (once) saves a backup of
+the EdDSA key to a file you keep offline, then moves the Developer ID and the EdDSA key
+into `pane-release.keychain-db`, which stays locked (it locks itself after 5 minutes or
+on sleep). `release.sh` asks for its password and locks it again when it finishes.
 
 `--publish` needs a clean `main` that includes `origin/main`, and reuses the build in
 `build/release` if it was made from the same commit. It tags that commit, pushes, uploads

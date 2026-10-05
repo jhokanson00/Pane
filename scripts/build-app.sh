@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds Pane.app into ./build. Usage: scripts/build-app.sh [release|debug]
 # PANE_UNIVERSAL=1 builds for Apple silicon and Intel; PANE_SIGN_IDENTITY picks the
-# signing identity.
+# signing identity. Only PANE_RELEASE=1 (release.sh) signs with the Developer ID.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -39,10 +39,11 @@ while read -r RPATH; do
 done < <(otool -l "$APP/Contents/MacOS/Pane" |
   awk '$1 == "path" && $2 != "@executable_path/../Frameworks" && $2 != "/usr/lib/swift" { print $2 }' | sort -u)
 
-# Signing identity: PANE_SIGN_IDENTITY if set, else a Developer ID, else a local
+# Signing identity: PANE_SIGN_IDENTITY if set; the Developer ID only for a release
+# (release.sh), since anything it signs can pass as a real Pane; otherwise a local
 # identity so macOS remembers permissions across rebuilds, else ad-hoc.
 IDENTITY="${PANE_SIGN_IDENTITY:-}"
-if [ -z "$IDENTITY" ]; then
+if [ -z "$IDENTITY" ] && [ "${PANE_RELEASE:-0}" = 1 ]; then
   IDENTITY="$(security find-identity -p codesigning 2>/dev/null \
     | awk -F'"' '/Developer ID Application/ { print $2; exit }')"
 fi

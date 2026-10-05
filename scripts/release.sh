@@ -53,7 +53,28 @@ plist() { /usr/libexec/PlistBuddy -c "Print :$2" "$1" 2>/dev/null; }
 
 TMP="$(mktemp -d)"
 MOUNT="$TMP/mount"
-trap 'hdiutil detach -quiet "$MOUNT" 2>/dev/null || true; rm -rf "$TMP"' EXIT
+
+# The Developer ID certificate and the EdDSA key can live in a keychain of their own
+# (scripts/setup-release-keychain.sh), locked except while a release runs, so nothing
+# else running as you can sign as Pane.
+RELEASE_KEYCHAIN="$HOME/Library/Keychains/pane-release.keychain-db"
+SEARCH_LIST=()
+cleanup() {
+  hdiutil detach -quiet "$MOUNT" 2>/dev/null || true
+  rm -rf "$TMP"
+  if [ "${#SEARCH_LIST[@]}" -gt 0 ]; then
+    security list-keychains -d user -s "${SEARCH_LIST[@]}"
+    security lock-keychain "$RELEASE_KEYCHAIN" 2>/dev/null || true
+  fi
+}
+trap cleanup EXIT
+if [ -f "$RELEASE_KEYCHAIN" ]; then
+  while read -r KEYCHAIN; do SEARCH_LIST+=("$KEYCHAIN"); done \
+    < <(security list-keychains -d user | sed 's/^ *"//; s/"$//')
+  echo "==> Unlocking the release keychain (locked again when this finishes)"
+  security unlock-keychain "$RELEASE_KEYCHAIN"
+  security list-keychains -d user -s "${SEARCH_LIST[@]}" "$RELEASE_KEYCHAIN"
+fi
 
 # Publishing tags exactly what was built, so start from a clean, current main.
 if [ "$PUBLISH" = 1 ]; then
