@@ -45,10 +45,10 @@ public enum LeakAudit {
         let aspect = size.width / max(size.height, 1)
 
         let ranges = ranges ?? [0...duration]
-        return try await Task.detached(priority: .userInitiated) {
+        return try await runDetached {
             try check(asset: asset, track: track, findings: findings, options: options, thorough: thorough, aspect: aspect,
                       frameRate: frameRate, every: every, offset: offset, ranges: ranges, progress: progress)
-        }.value
+        }
     }
 
     private static func check(

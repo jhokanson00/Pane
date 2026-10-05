@@ -146,3 +146,39 @@ extension Finding {
         return kept + scanned
     }
 }
+
+// MARK: - Behind the camera
+
+extension Finding {
+    /// What a scan of the screen clip (the screen without the camera) found behind the
+    /// camera circle that `existing` doesn't already cover. The recording itself has the
+    /// camera drawn in, so its scan couldn't read the screen there; in Final Cut the
+    /// camera is a layer that can be moved, so that text needs blurring too.
+    ///
+    /// A finding counts if it's at least partly inside the circle's square at some moment
+    /// while it shows. It's left out only if, at every such moment, a blur of the same
+    /// text in `existing` (on or off, so a blur you turned off stays off) overlaps it.
+    /// - Parameters:
+    ///   - screenFindings: What the scan of the screen clip found.
+    ///   - camera: The camera circle (normalized, bottom-left origin), or nil if it isn't
+    ///     known: then anything `existing` doesn't cover counts.
+    ///   - existing: The blur layers from the recording with the camera in it.
+    public static func behindCamera(_ screenFindings: [Finding], camera: CGRect?, existing: [Finding]) -> [Finding] {
+        screenFindings.filter { finding in
+            let text = finding.text.lowercased()
+            let sameText = existing.filter { $0.text.lowercased() == text }
+            // Where it is at each moment it was seen, and where it starts and stops.
+            let times = [finding.start] + finding.samples.map(\.time).filter { $0 > finding.start && $0 < finding.end }
+                + [finding.end]
+            return times.contains { time in
+                guard let rect = finding.interpolatedRect(at: time), camera.map(rect.intersects) ?? true else {
+                    return false
+                }
+                return !sameText.contains { other in
+                    time >= other.start && time <= other.end
+                        && other.interpolatedRect(at: time).map(rect.intersects) == true
+                }
+            }
+        }
+    }
+}

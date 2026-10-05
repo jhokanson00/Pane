@@ -14,6 +14,8 @@
 //   swift run pane-tool audit video.mp4 [from to]  find sensitive text the blurs miss
 //   swift run pane-tool readings video.mp4 from to  show what the scan read, and the items it made
 //   swift run pane-tool readable video.mp4         sensitive text still readable in a finished export
+//   swift run pane-tool behind-camera video.mp4 [screen.mp4]  text behind the camera that Send to Final Cut blurs
+//   swift run pane-tool behind-camera --pretend x y w h screen.mp4  the same, with a stand-in camera over x y w h
 //   swift run pane-tool trim video.mp4 out.mp4 from to  export only from..to, with pointer effects
 //   swift run pane-tool zoom-export video.mp4 out.mp4 [subtle|strong]  pointer effects plus zoom toward clicks
 //   swift run pane-tool captions video.mp4 [out.mp4]  captions from the narration as SRT; optionally burned into a copy
@@ -315,6 +317,9 @@ case "finalcut":
         effects: [track.flatMap { PointerRenderer(track: $0, style: PointerEffectStyle(), videoSize: size) }].compactMap { $0 },
         clicks: track?.clicks ?? [], in: URL(fileURLWithPath: args[2]), captions: captions)
     print("\(result.findings.count) blurs; wrote \(project.path) in \(String(format: "%.1f", Date().timeIntervalSince(start)))s")
+
+case "behind-camera":
+    try await BehindCameraTool.run(args)
 
 case "zoom-export":
     try await ZoomTool.run(args)

@@ -468,7 +468,8 @@ final class RecorderModel: ObservableObject {
         guard let url = lastRecordingURL, scanTask == nil, let track = PointerTrack.load(from: url) else { return }
         scanState = .addingPointer(0)
         scanTask = Task {
-            defer { scanTask = nil }
+            // A cancelled scan has already been replaced by whatever cancelled it.
+            defer { if !Task.isCancelled { scanTask = nil } }
             do {
                 let (videoSize, _) = try await Self.measure(url)
                 let style = PointerEffectStyle.saved
@@ -531,7 +532,8 @@ final class RecorderModel: ObservableObject {
         let options = scanOptions
 
         scanTask = Task {
-            defer { scanTask = nil }
+            // A cancelled scan has already been replaced by whatever cancelled it.
+            defer { if !Task.isCancelled { scanTask = nil } }
             do {
                 let (videoSize, _) = try await Self.measure(url)
                 let result = try await RecordingScanner.scan(url: url, options: options) { progress in
@@ -552,6 +554,7 @@ final class RecorderModel: ObservableObject {
                     reviewSession = session
                     WindowPresenter.showReview(session)
                 }
+            } catch is CancellationError {
             } catch {
                 scanState = .failed(error.localizedDescription)
             }

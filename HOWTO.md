@@ -110,7 +110,7 @@ Click **Make Captions** (needs macOS 26). Pane turns your narration into caption
 ## Save your video
 
 - **Export Video** saves an "(Edited)" copy next to your recording. The original never changes.
-- **Send to Final Cut** opens the video in Final Cut Pro, with your camera on its own layer and a marker at every click. The camera layer isn't blurred, and whatever was behind it wasn't scanned: if you move it in Final Cut, check what it uncovers.
+- **Send to Final Cut** opens the video in Final Cut Pro, with your camera on its own layer and a marker at every click. The camera layer isn't blurred. With Auto-blur on, Pane also reads the screen behind the camera and blurs what it finds there on the screen layer, so it stays blurred if you move the camera. Still watch what moving it uncovers.
 
 ## Find, rename and clean up videos
 
