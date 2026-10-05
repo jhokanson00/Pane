@@ -69,7 +69,7 @@ or unusual type, text the pointer covers for a long time, an email or number sti
 typed); always watch the preview before you share, and drag a blur's ends or draw a box
 where needed. A blur's width hints at how long the text is, so if a password or key ever
 showed on screen, change it anyway. In Final Cut the camera is its
-own, unblurred layer, and the screen behind it wasn't scanned.
+own, unblurred layer; with Auto-blur on, the screen behind it is scanned too (see below).
 
 Found a security problem? See [SECURITY.md](SECURITY.md).
 
@@ -243,6 +243,13 @@ screen on the timeline, the camera on its own layer above it, and a marker at ev
 click. Turn off "Keep the camera as its own clip for Final Cut" in the Camera settings
 to save disk space; the screen then goes over with the camera already in it.
 
+The scan reads the recording with the camera drawn in, so it can't see the screen behind
+the camera circle. With Auto-blur on, Send to Final Cut also reads the screen clip and
+blurs, on the screen layer, what it finds that's at least partly behind the circle (with
+the same kinds and word list), so it stays blurred if the camera is moved or hidden in
+Final Cut. Those blurs go only to Final Cut and don't appear in the review window. The
+camera clip itself isn't blurred. If that reading fails, nothing is sent.
+
 ## Timeline and trim
 
 Under the player in the review window, a timeline shows the whole recording: the video,
@@ -378,6 +385,7 @@ swift run pane-tool audit "<recording>.mp4"      # sensitive text the blurs miss
 swift run pane-tool readings "<recording>.mp4" 30 40  # what the scan read between 30 s and 40 s
 swift run pane-tool readable "<recording> (Edited).mp4"  # sensitive text still readable in an export
 swift run pane-tool finalcut "<recording>.mp4" build/test/fcp  # what Send to Final Cut writes
+swift run pane-tool behind-camera "<recording>.mp4"  # text behind the camera that Send to Final Cut adds blurs for
 swift run pane-tool trim "<recording>.mp4" build/test/trim.mp4 3 72  # export only 3–72 s
 swift run pane-tool click-demo build/test/clicks.mp4 [--narration]  # the sample with click sounds
 swift run pane-tool click-check "<recording>.mp4" "<export>.mp4"  # click timing, narration level, durations

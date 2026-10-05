@@ -22,7 +22,7 @@ public enum MotionTracker {
         guard let track = try await asset.loadTracks(withMediaType: .video).first else { return findings }
         let frameRate = Double(try await track.load(.nominalFrameRate))
 
-        return try await Task.detached(priority: .userInitiated) {
+        return try await runDetached {
             let jobs = tracked.map { Job(finding: findings[$0], interval: interval) }
             try follow(jobs: jobs, asset: asset, track: track, duration: duration,
                        frameDuration: 1 / max(frameRate, 1), progress: progress)
@@ -34,7 +34,7 @@ public enum MotionTracker {
                 extra += refined.dropFirst()
             }
             return mergingDuplicates(result + extra, frameDuration: 1 / max(frameRate, 1))
-        }.value
+        }
     }
 
     /// The scanner sometimes reads the same text two ways (an "I" as a "1"), which

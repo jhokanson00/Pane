@@ -74,6 +74,8 @@ final class ReviewSession: ObservableObject, Identifiable {
     @Published var exportState: ExportState = .idle
     /// The export in progress is for Final Cut.
     @Published private(set) var isSendingToFinalCut = false
+    /// Sending to Final Cut, and reading the screen behind the camera first.
+    @Published private(set) var isReadingBehindCamera = false
     @Published var notice: String?
     /// The part of the recording to keep, in seconds; nil keeps it all. Export Video cuts
     /// the rest off, and Send to Final Cut trims the clips. Only for this window.
@@ -480,6 +482,25 @@ final class ReviewSession: ObservableObject, Identifiable {
         return [clips.screen, clips.camera].allSatisfy { FileManager.default.fileExists(atPath: $0.path) }
     }
 
+    /// Send to Final Cut also reads the screen clip, to blur text the camera hid from the
+    /// scan: with the camera kept separately, and Auto-blur on or this video scanned.
+    var scansBehindCamera: Bool {
+        hasSeparateCamera && (RecorderModel.shared.autoBlur || scan != nil)
+    }
+
+    /// What the last read of the screen clip found, so sending again doesn't read it again.
+    private var screenScan: (url: URL, options: SensitiveDetector.Options, findings: [Finding])?
+
+    /// The screen clip, read for text with the same settings as Auto-blur.
+    private func scanScreen(_ url: URL, options: SensitiveDetector.Options,
+                            progress: @escaping @Sendable (Double) -> Void) async throws -> [Finding] {
+        if let screenScan, screenScan.url == url, screenScan.options == options { return screenScan.findings }
+        let result = try await RecordingScanner.scan(url: url, options: options, progress: progress)
+        try Task.checkCancellation()
+        screenScan = (url, options, result.findings)
+        return result.findings
+    }
+
     /// Where the files for Final Cut go: a folder next to the recording.
     var finalCutFolder: URL {
         sourceURL.deletingLastPathComponent()
@@ -498,6 +519,9 @@ final class ReviewSession: ObservableObject, Identifiable {
 
         let clips = RecorderModel.separateClips(for: sourceURL)
         let separate = hasSeparateCamera
+        let readsBehindCamera = scansBehindCamera
+        let options = RecorderModel.shared.scanOptions
+        let cameraCircle = pointer?.cameraCircle ?? shortcuts?.cameraCircle
         // With the camera on its own layer, which may be moved in Final Cut, effects are
         // drawn everywhere, including where the camera was. Captions go over as Final Cut
         // captions instead of being drawn in.
@@ -514,13 +538,39 @@ final class ReviewSession: ObservableObject, Identifiable {
         let clickSounds = self.clickSounds()
         exportTask = Task {
             do {
+                // The scan read the recording with the camera drawn in, so it never saw the
+                // screen behind it. Read the screen clip too and blur what's there. If that
+                // fails, nothing is sent.
+                var findings = findings
+                var exportShare = 0.0...1.0
+                if readsBehindCamera {
+                    isReadingBehindCamera = true
+                    defer { isReadingBehindCamera = false }
+                    exportShare = 0.6...1.0
+                    do {
+                        let screenFindings = try await scanScreen(clips.screen, options: options) { value in
+                            Task { @MainActor [weak self] in
+                                // Frames are read a few at a time, so updates can arrive out of order.
+                                guard case .exporting(let shown) = self?.exportState, value * 0.6 > shown else { return }
+                                self?.exportState = .exporting(value * 0.6)
+                            }
+                        }
+                        findings += Finding.behindCamera(screenFindings, camera: cameraCircle, existing: findings)
+                    } catch is CancellationError {
+                        throw CancellationError()
+                    } catch {
+                        throw BehindCameraError(underlying: error)
+                    }
+                }
+                let share = exportShare
                 let project = try await FinalCutHandoff.prepare(
                     name: name, screen: source, camera: separate ? clips.camera : nil, findings: findings,
                     effects: effects, clicks: clicks, clickSounds: clickSounds, in: folder, trim: trim,
                     cuts: cuts, setAside: setAside, captions: captions
                 ) { value in
+                    let shown = share.lowerBound + value * (share.upperBound - share.lowerBound)
                     Task { @MainActor [weak self] in
-                        if case .exporting = self?.exportState { self?.exportState = .exporting(value) }
+                        if case .exporting = self?.exportState { self?.exportState = .exporting(shown) }
                     }
                 }
                 try await NSWorkspace.shared.open([project], withApplicationAt: finalCut,
@@ -538,6 +588,15 @@ final class ReviewSession: ObservableObject, Identifiable {
 
     func cancelExport() {
         exportTask?.cancel()
+    }
+
+    /// Reading the screen behind the camera failed, so nothing went to Final Cut.
+    private struct BehindCameraError: LocalizedError {
+        let underlying: Error
+        var errorDescription: String? {
+            "Couldn't read the screen behind the camera, so nothing was sent to Final Cut. "
+                + underlying.localizedDescription
+        }
     }
 
     static func format(_ seconds: Double) -> String {

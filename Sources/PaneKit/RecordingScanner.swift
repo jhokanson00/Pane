@@ -52,6 +52,13 @@ struct ChangeDetector {
     }
 }
 
+/// Runs slow work off the caller's thread. Cancelling the caller cancels the work too,
+/// which a detached task alone wouldn't.
+func runDetached<T: Sendable>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+    let task = Task.detached(priority: .userInitiated, operation: work)
+    return try await withTaskCancellationHandler { try await task.value } onCancel: { task.cancel() }
+}
+
 /// Reads the text in a recording a few times a second and finds sensitive information.
 public enum RecordingScanner {
     public static func scan(
@@ -69,10 +76,10 @@ public enum RecordingScanner {
 
         // Reading text is most of the work; following it frame by frame and checking the
         // result are the rest.
-        var result = try await Task.detached(priority: .userInitiated) {
+        var result = try await runDetached {
             try scanFrames(asset: asset, track: track, duration: duration, options: options,
                            interval: 1 / samplesPerSecond, progress: { progress($0 * 0.5) })
-        }.value
+        }
         result.findings = try await MotionTracker.refine(
             findings: result.findings, url: url, interval: result.interval,
             progress: { progress(0.5 + $0 * 0.1) }

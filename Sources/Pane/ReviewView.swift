@@ -634,17 +634,22 @@ private struct ExportPanel: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 if ReviewSession.finalCut != nil, session.hasSeparateCamera {
-                    // The camera clip isn't blurred, and the screen behind the bubble was
-                    // never scanned (the scan read the recording with the camera in it).
-                    Text("In Final Cut the camera is its own layer, as recorded: blurs don't cover it, and text "
-                         + "behind it wasn't scanned. If you move it, check what it uncovers.")
+                    // The camera clip isn't blurred. The screen behind it is read when sending
+                    // (see `sendToFinalCut`), unless nothing is being scanned.
+                    Text(session.scansBehindCamera
+                         ? "In Final Cut the camera is its own layer, as recorded, and blurs don't cover it. Pane "
+                         + "also reads the screen behind it and blurs what it finds there on the screen layer."
+                         : "In Final Cut the camera is its own layer, as recorded: blurs don't cover it, and with "
+                         + "Auto-blur off, text behind it isn't scanned. If you move it, check what it uncovers.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }
 
             case .exporting(let progress):
                 ProgressView(value: progress) {
-                    Text(session.isSendingToFinalCut
+                    Text(session.isReadingBehindCamera
+                         ? "Reading the screen behind the camera… \(Int(progress * 100))%"
+                         : session.isSendingToFinalCut
                          ? "Preparing for Final Cut… \(Int(progress * 100))%"
                          : "Exporting… \(Int(progress * 100))%")
                 }
