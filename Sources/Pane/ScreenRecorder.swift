@@ -61,6 +61,9 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         /// Also write the screen without the camera, and the camera on its own, for
         /// editing in Final Cut. Only used when there's a camera.
         var separateClips: SeparateClips.Files?
+        /// Where the pointer is, to fade the camera out while it's over it. nil keeps
+        /// the camera up all the time.
+        var pointer: PointerLocation?
     }
 
     /// How the video's timeline lines up with the system clock, for placing the pointer.
@@ -71,6 +74,8 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
             /// System clock time when the screen picture in this frame was captured; the
             /// pointer in the frame is where it was at that moment.
             var captured: Double
+            /// How visible the camera was (0 hidden under the pointer, 1 shown).
+            var cameraOpacity: Double = 1
         }
         /// Every frame written, in order.
         var frames: [Frame]
@@ -99,6 +104,8 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
     private var micInput: AVAssetWriterInput?
     private var systemAudioInput: AVAssetWriterInput?
     private var overlay: CameraOverlay?
+    private var pointer: PointerLocation?
+    private var cameraHider = CameraAutoHide()
     private var clips: SeparateClips?
     private var renderTimer: DispatchSourceTimer?
     private var latestScreen: CVPixelBuffer?
@@ -227,6 +234,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
             self.systemAudioInput = systemAudioInput
             self.outputRect = CGRect(origin: .zero, size: canvas)
             self.overlay = options.cameraStyle.map { CameraOverlay(style: $0, canvas: canvas) }
+            self.pointer = options.cameraStyle?.hideUnderPointer == true ? options.pointer : nil
             self.clips = clips
         }
 
@@ -322,16 +330,26 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         CVPixelBufferPoolCreatePixelBuffer(nil, pool, &output)
         guard let output else { return }
 
+        // ScreenCaptureKit timestamps use the host clock too, so audio stays in sync.
+        let host = CMClockGetTime(CMClockGetHostTimeClock())
+
+        // Fade the camera out while the pointer is over it, timed by the frames.
+        var cameraOpacity = 1.0
+        if let overlay, let pointer {
+            let near = pointer.current.map {
+                overlay.isNear(CGPoint(x: $0.x * outputRect.width, y: $0.y * outputRect.height))
+            } ?? false
+            cameraOpacity = cameraHider.opacity(pointerNear: near, at: host.seconds)
+        }
+
         let screenImage = CIImage(cvPixelBuffer: screen)
         var frame = screenImage
         let cameraFrame = camera?.latestFrame
         if let overlay, let cameraFrame {
-            frame = overlay.composite(camera: cameraFrame, over: frame)
+            frame = overlay.composite(camera: cameraFrame, over: frame, opacity: cameraOpacity)
         }
         ciContext.render(frame.cropped(to: outputRect), to: output, bounds: outputRect, colorSpace: colorSpace)
 
-        // ScreenCaptureKit timestamps use the host clock too, so audio stays in sync.
-        let host = CMClockGetTime(CMClockGetHostTimeClock())
         let now = pauses.recordedTime(at: host)
         guard now > lastVideoTime else { return }
         lastVideoTime = now
@@ -344,12 +362,14 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         }
         lastFrameTime = now.seconds
         frameTimings.append(Timeline.Frame(time: now.seconds - startTime,
-                                           captured: pauses.pictureTime(captured: latestScreenTime, at: host.seconds)))
+                                           captured: pauses.pictureTime(captured: latestScreenTime, at: host.seconds),
+                                           cameraOpacity: cameraOpacity))
         adaptor.append(output, withPresentationTime: now)
 
         if let clips, let overlay {
             // The camera on its own: transparent wherever it isn't, so it lines up with
-            // the screen exactly when laid on top of it.
+            // the screen exactly when laid on top of it. Always fully shown: hiding it
+            // under the pointer is for the recording with the camera drawn in.
             let clear = CIImage(color: .clear).cropped(to: outputRect)
             let cameraLayer = cameraFrame.map { overlay.composite(camera: $0, over: clear) } ?? clear
             clips.append(screen: screenImage, camera: cameraLayer, at: now, in: outputRect,
@@ -448,6 +468,8 @@ struct CameraOverlay {
     private let cameraMask: CIImage
     private let borderLayer: CIImage?
     private let shadow: CIImage
+    /// Everything the overlay draws on (camera, border and shadow).
+    private let bounds: CGRect
 
     init(style: CameraStyle, canvas: CGSize) {
         let layout = OverlayLayout(style: style, canvas: canvas, topLeftOrigin: false)
@@ -463,6 +485,8 @@ struct CameraOverlay {
             : nil
 
         let shortSide = min(canvas.width, canvas.height)
+        let reach = outer + shortSide * 0.04
+        bounds = CGRect(x: layout.center.x - reach, y: layout.center.y - reach, width: 2 * reach, height: 2 * reach)
         shadow = CIFilter(name: "CIRadialGradient", parameters: [
             "inputCenter": CIVector(x: layout.center.x, y: layout.center.y - shortSide * 0.006),
             "inputRadius0": outer,
@@ -470,6 +494,23 @@ struct CameraOverlay {
             "inputColor0": CIColor(red: 0, green: 0, blue: 0, alpha: 0.35),
             "inputColor1": CIColor(red: 0, green: 0, blue: 0, alpha: 0),
         ])!.outputImage!
+    }
+
+    /// Whether `point` (pixels, bottom-left origin) is over the circle with its border,
+    /// or close enough that the camera should get out of the way.
+    func isNear(_ point: CGPoint) -> Bool {
+        CameraAutoHide.isNear(point, center: layout.center, radius: layout.radius + layout.ring)
+    }
+
+    /// - Parameter opacity: How visible the camera, border and shadow are; at 0 the
+    ///   frame is left as it is.
+    func composite(camera: CIImage, over base: CIImage, opacity: Double) -> CIImage {
+        guard opacity > 0.001 else { return base }
+        guard opacity < 0.999 else { return composite(camera: camera, over: base) }
+        let clear = CIImage(color: .clear).cropped(to: bounds)
+        return composite(camera: camera, over: clear)
+            .applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: opacity)])
+            .composited(over: base)
     }
 
     func composite(camera: CIImage, over base: CIImage) -> CIImage {

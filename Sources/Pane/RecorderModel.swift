@@ -262,6 +262,8 @@ final class RecorderModel: ObservableObject {
             recordingFolder = folder
             let outputURL = folder.appendingPathComponent(name + ".mp4")
             let recorder = ScreenRecorder(outputURL: outputURL, camera: cameraEnabled ? camera : nil)
+            // Fed by the pointer recorder, read by the recorder to hide the camera under it.
+            let pointerLocation = PointerLocation()
             recorder.onUnexpectedStop = { [weak self] error in
                 Task { await self?.stopRecording(reason: error) }
             }
@@ -273,13 +275,15 @@ final class RecorderModel: ObservableObject {
                 microphoneID: micID,
                 captureSystemAudio: systemAudioEnabled,
                 cameraStyle: cameraEnabled ? cameraStyle : nil,
-                separateClips: cameraEnabled && finalCutClips ? Self.separateClips(for: outputURL) : nil
+                separateClips: cameraEnabled && finalCutClips ? Self.separateClips(for: outputURL) : nil,
+                pointer: pointerLocation
             ))
             self.recorder = recorder
             target.distractions?.start(updating: recorder)
             distractionGuard = target.distractions
             let pointer = PointerRecorder(area: target.windowID.map { .window($0, target.frame) } ?? .display(target.frame))
             pointer.onPress = { PrompterController.shared.clicked() }
+            pointer.location = pointerLocation
             pointer.start()
             pointerRecorder = pointer
             startShortcuts()
@@ -371,8 +375,16 @@ final class RecorderModel: ObservableObject {
                                   y: (layout.center.y - r) / timeline.size.height,
                                   width: 2 * r / timeline.size.width, height: 2 * r / timeline.size.height)
         }
-        try? pointerRecorder.track(timeline: timeline, cameraCircle: cameraCircle).save(to: url)
-        try? shortcutRecorder?.track(timeline: timeline, cameraCircle: cameraCircle).save(to: url)
+        // When the camera was hidden under the pointer, so effects can use that spot then.
+        let hidden = cameraCircle == nil ? [] : CameraAutoHide.hiddenSpans(
+            frames: timeline.frames.map { (time: $0.time, opacity: $0.cameraOpacity) })
+        var pointerTrack = pointerRecorder.track(timeline: timeline, cameraCircle: cameraCircle)
+        pointerTrack.cameraHidden = hidden.isEmpty ? nil : hidden
+        try? pointerTrack.save(to: url)
+        if var keys = shortcutRecorder?.track(timeline: timeline, cameraCircle: cameraCircle) {
+            keys.cameraHidden = hidden.isEmpty ? nil : hidden
+            try? keys.save(to: url)
+        }
     }
 
     // MARK: - Auto-blur

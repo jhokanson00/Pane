@@ -139,10 +139,13 @@ public struct ShortcutTrack: Codable, Sendable, Equatable {
     public var presses: [Press]
     /// The camera circle (normalized, bottom-left origin), which badges keep clear of.
     public var cameraCircle: CGRect?
+    /// When the camera was hidden because the pointer was over it (see PointerTrack).
+    public var cameraHidden: [CameraHiddenSpan]?
 
-    public init(presses: [Press], cameraCircle: CGRect?) {
+    public init(presses: [Press], cameraCircle: CGRect?, cameraHidden: [CameraHiddenSpan]? = nil) {
         self.presses = presses.sorted { $0.time < $1.time }
         self.cameraCircle = cameraCircle
+        self.cameraHidden = cameraHidden
     }
 }
 
@@ -168,6 +171,7 @@ extension ShortcutTrack {
     /// Times a recording could have, and key names that fit on a badge.
     var isPlausible: Bool {
         FileAttribute.isPlausible(cameraCircle)
+            && (cameraHidden?.isPlausible ?? true)
             && presses.allSatisfy { FileAttribute.isPlausibleTime($0.time) && $0.shortcut.key.count <= 40 }
     }
 }

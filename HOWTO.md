@@ -3,7 +3,7 @@
 ## Record
 
 1. In Pane's window, choose **Full screen** or **Window** (top right).
-2. Set up your camera and microphone. Click a corner of the preview to move your camera there.
+2. Set up your camera and microphone. Click a corner of the preview to move your camera there. When you move the pointer over the camera while recording, it fades out so you can click what's under it, and comes back when you move away. To keep it up, turn off **Hide camera under the pointer**.
 3. Click **Start Recording** (⇧⌘R). Recording starts after a 3-2-1 countdown.
 4. To pause or stop, click the timer in the menu bar, then **Pause** (⌘P) or **Stop**.
 

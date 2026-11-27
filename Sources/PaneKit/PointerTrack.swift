@@ -61,12 +61,18 @@ public struct PointerTrack: Codable, Sendable, Equatable {
     /// The camera circle (normalized, bottom-left origin), where the real pointer is
     /// hidden and effects shouldn't be drawn.
     public var cameraCircle: CGRect?
+    /// When the camera was hidden because the pointer was over it, so the circle was
+    /// uncovered then (see `cameraCircle(at:)`). nil in recordings made before Pane could
+    /// hide the camera, or with that turned off.
+    public var cameraHidden: [CameraHiddenSpan]?
 
-    public init(samples: [Sample], clicks: [Click], pointSize: Double, cameraCircle: CGRect?) {
+    public init(samples: [Sample], clicks: [Click], pointSize: Double, cameraCircle: CGRect?,
+                cameraHidden: [CameraHiddenSpan]? = nil) {
         self.samples = samples
         self.clicks = clicks
         self.pointSize = pointSize
         self.cameraCircle = cameraCircle
+        self.cameraHidden = cameraHidden
     }
 
     /// Where the pointer was at `time`, normalized, or nil before the first sample.
@@ -110,6 +116,7 @@ extension PointerTrack {
     var isPlausible: Bool {
         pointSize.isFinite && pointSize > 0 && pointSize <= 1
             && FileAttribute.isPlausible(cameraCircle)
+            && (cameraHidden?.isPlausible ?? true)
             && samples.allSatisfy { FileAttribute.isPlausibleTime($0.time) && FileAttribute.isPlausible($0.x, $0.y) }
             && clicks.allSatisfy {
                 FileAttribute.isPlausibleTime($0.time) && FileAttribute.isPlausibleTime($0.duration)

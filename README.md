@@ -88,6 +88,10 @@ directly. Please don't attach recordings that show private information.
   on-device person detection
 - A matching bubble on screen while recording so you can see yourself. It's never
   captured, and clicks pass through it.
+- The camera gets out of the way: when the pointer moves over the circle, the camera
+  fades out in the video and the bubble, so the screen under it and the pointer show. It
+  comes back a moment after the pointer leaves. On by default; turn off "Hide camera
+  under the pointer" in the Camera settings. The timing is `PaneKit/CameraAutoHide.swift`.
 - Microphone and optional system audio
 - 3-2-1 countdown
 - **Never record** list: windows from chosen apps (1Password, Messages, etc.) are left
@@ -163,7 +167,9 @@ stored inside the video file's extended attributes, so it moves with the file. O
   and its edge strengthens, so viewers see you're about to click.
 - Every click sends out a ring. Clicks on links get a bolder ring, and right-clicks get
   two.
-- Nothing is drawn behind the camera circle, where the real pointer is hidden.
+- Nothing is drawn behind the camera circle, where the real pointer is hidden. While the
+  camera was hidden under the pointer, the circle is open screen, so click rings,
+  zooms, captions and shortcut badges use that spot as usual.
 
 The **Pointer** tab in the review window sets the color and size, turns each effect on
 or off, and lists every click so stray ones can be hidden. The style is remembered for

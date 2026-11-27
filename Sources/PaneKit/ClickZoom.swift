@@ -220,6 +220,8 @@ public struct ClickZoom: Sendable {
 public final class ClickZoomEffect: FrameEffect {
     public let zoom: ClickZoom
     private let cameraCircle: CGRect?
+    /// When the camera was hidden (pointer over it): then the whole picture zooms.
+    private let cameraHidden: [CameraHiddenSpan]
 
     /// - Parameters:
     ///   - track: Its camera circle, if any, is kept still and unzoomed. Leave it out
@@ -228,6 +230,7 @@ public final class ClickZoomEffect: FrameEffect {
         guard let curve = ClickZoom(track: track, zoom: zoom) else { return nil }
         self.zoom = curve
         cameraCircle = track.cameraCircle
+        cameraHidden = track.cameraHidden ?? []
     }
 
     public func isActive(at time: Double) -> Bool {
@@ -249,7 +252,8 @@ public final class ClickZoomEffect: FrameEffect {
                                                y: extent.minY - shown.minY * scale))
             .cropped(to: extent)
 
-        guard let circle = cameraCircle, circle.width > 0, circle.height > 0 else { return enlarged }
+        guard let circle = cameraCircle, circle.width > 0, circle.height > 0,
+              !cameraHidden.contains(time: time) else { return enlarged }
         let shortSide = min(extent.width, extent.height)
         let center = CGPoint(x: extent.minX + circle.midX * extent.width, y: extent.minY + circle.midY * extent.height)
         // The circle including its border, as in the recording.

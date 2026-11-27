@@ -178,19 +178,20 @@ public final class PointerRenderer: @unchecked Sendable {
 
     private func highlightStrength(at time: Double) -> Double {
         guard style.highlight, let (point, _) = track.position(at: time),
-              time >= (track.samples.first?.time ?? 0), isVisible(point) else { return 0 }
+              time >= (track.samples.first?.time ?? 0), isVisible(point, at: time) else { return 0 }
         return style.fadeWhenStill ? activity.value(at: time) : 1
     }
 
     private func activeClicks(at time: Double) -> [PointerTrack.Click] {
         guard style.clicks else { return [] }
-        return clicks.filter { time >= $0.time && time < $0.time + Self.clickLife + 0.12 && isVisible(CGPoint(x: $0.x, y: $0.y)) }
+        return clicks.filter { time >= $0.time && time < $0.time + Self.clickLife + 0.12 && isVisible(CGPoint(x: $0.x, y: $0.y), at: $0.time) }
     }
 
-    /// On the video and not behind the camera circle, where the real pointer is hidden.
-    private func isVisible(_ point: CGPoint) -> Bool {
+    /// On the video and not behind the camera circle, where the real pointer is hidden
+    /// (unless the camera was hidden at `time` because the pointer was over it).
+    private func isVisible(_ point: CGPoint, at time: Double) -> Bool {
         guard point.x >= 0, point.x <= 1, point.y >= 0, point.y <= 1 else { return false }
-        if let circle = track.cameraCircle, circle.width > 0, circle.height > 0 {
+        if let circle = track.cameraCircle(at: time), circle.width > 0, circle.height > 0 {
             let dx = (point.x - circle.midX) / (circle.width / 2)
             let dy = (point.y - circle.midY) / (circle.height / 2)
             if dx * dx + dy * dy <= 1 { return false }

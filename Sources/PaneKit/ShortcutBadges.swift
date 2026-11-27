@@ -66,8 +66,8 @@ public struct ShortcutBadgeTimeline: Sendable {
         self.badges = badges
     }
 
-    /// The badge showing at `time`, or nil when none is.
-    public func state(at time: Double) -> State? {
+    /// The badge on screen at `time`, if any (it may have faded out already).
+    public func badge(at time: Double) -> Badge? {
         // The last badge starting at or before `time`.
         var low = 0, high = badges.count
         while low < high {
@@ -76,7 +76,12 @@ public struct ShortcutBadgeTimeline: Sendable {
         }
         guard low > 0 else { return nil }
         let badge = badges[low - 1]
-        guard time < badge.end else { return nil }
+        return time < badge.end ? badge : nil
+    }
+
+    /// The badge showing at `time`, or nil when none is.
+    public func state(at time: Double) -> State? {
+        guard let badge = badge(at: time) else { return nil }
         let opacity = Self.opacity(of: badge, at: time)
         guard opacity > 0 else { return nil }
         let count = badge.steps.last { $0.time <= time }?.count ?? 1
@@ -102,6 +107,8 @@ public final class ShortcutBadgeRenderer: FrameEffect, @unchecked Sendable {
     private let timeline: ShortcutBadgeTimeline
     private let videoSize: CGSize
     private let cameraCircle: CGRect?
+    /// When the camera was hidden (pointer over it), so badges needn't keep clear of it.
+    private let cameraHidden: [CameraHiddenSpan]
     /// Pixels at the bottom kept free for something else, such as burned-in captions; the
     /// pill sits above them.
     private let reservedBottom: CGFloat
@@ -123,6 +130,7 @@ public final class ShortcutBadgeRenderer: FrameEffect, @unchecked Sendable {
         timeline = ShortcutBadgeTimeline(presses: track.presses)
         self.videoSize = videoSize
         cameraCircle = track.cameraCircle
+        cameraHidden = track.cameraHidden ?? []
         self.reservedBottom = reservedBottom
     }
 
@@ -134,7 +142,10 @@ public final class ShortcutBadgeRenderer: FrameEffect, @unchecked Sendable {
         guard let state = timeline.state(at: time), state.opacity > 0.002 else { return frame }
         let extent = frame.extent
         let pill = image(for: state)
-        let rect = placement(size: pill.extent.size, in: extent.size)
+        // One place for the badge's whole life, so it doesn't jump: clear of the camera
+        // unless the camera was hidden the whole time it shows.
+        let shown = timeline.badge(at: time).map { !cameraHidden.covers(from: $0.start, to: $0.end) } ?? true
+        let rect = placement(size: pill.extent.size, in: extent.size, cameraShown: shown)
         let placed = pill
             .applyingFilter("CIColorMatrix", parameters: ["inputAVector": CIVector(x: 0, y: 0, z: 0, w: state.opacity)])
             .transformed(by: CGAffineTransform(translationX: extent.minX + rect.minX, y: extent.minY + rect.minY))
@@ -149,14 +160,14 @@ public final class ShortcutBadgeRenderer: FrameEffect, @unchecked Sendable {
 
     /// Where the pill goes (pixels, bottom-left origin): bottom center, or beside the
     /// camera circle if they'd overlap, or above it if there's no room beside it.
-    func placement(size: CGSize, in canvas: CGSize) -> CGRect {
+    func placement(size: CGSize, in canvas: CGSize, cameraShown: Bool = true) -> CGRect {
         let gap = (canvas.height * 0.02).rounded()
         // Above the reserved part, scaled with the canvas (the preview can be smaller).
         let reserved = videoSize.height > 0 ? (reservedBottom * canvas.height / videoSize.height).rounded() : 0
         let margin = reserved > 0 ? reserved + gap : (canvas.height * Self.marginFraction).rounded()
         var rect = CGRect(x: ((canvas.width - size.width) / 2).rounded(), y: margin,
                           width: size.width, height: size.height)
-        guard let circle = cameraCircle, circle.width > 0, circle.height > 0 else { return rect }
+        guard cameraShown, let circle = cameraCircle, circle.width > 0, circle.height > 0 else { return rect }
         let camera = CGRect(x: circle.minX * canvas.width, y: circle.minY * canvas.height,
                             width: circle.width * canvas.width, height: circle.height * canvas.height)
         guard rect.intersects(camera.insetBy(dx: -gap, dy: -gap)) else { return rect }

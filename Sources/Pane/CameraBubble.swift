@@ -1,4 +1,5 @@
 import AppKit
+import PaneKit
 
 /// While recording, shows you your camera in the same corner of the screen or window that
 /// it will appear in the video.
@@ -10,6 +11,11 @@ final class CameraBubble {
     private var imageLayer: CALayer?
     /// The area being recorded (a screen or a window), in AppKit global coordinates.
     private var area: CGRect?
+    /// Fades the bubble out while the pointer is over it, the same way the recording
+    /// fades the camera (see CameraAutoHide).
+    private var hider = CameraAutoHide()
+    private var hidesUnderPointer = false
+    private var hideTimer: Timer?
 
     var isVisible: Bool { panel != nil }
 
@@ -40,6 +46,33 @@ final class CameraBubble {
         panel?.orderFrontRegardless()
     }
 
+    /// Checks the pointer 60 times a second while hiding under it is on.
+    private func updateHideTimer() {
+        guard hidesUnderPointer, panel != nil else {
+            hideTimer?.invalidate()
+            hideTimer = nil
+            hider = CameraAutoHide()
+            panel?.alphaValue = 1
+            return
+        }
+        guard hideTimer == nil else { return }
+        let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.followPointer() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        hideTimer = timer
+        followPointer()
+    }
+
+    private func followPointer() {
+        guard let panel else { return }
+        let frame = panel.frame
+        let near = CameraAutoHide.isNear(NSEvent.mouseLocation, center: CGPoint(x: frame.midX, y: frame.midY),
+                                         radius: frame.width / 2)
+        let opacity = hider.opacity(pointerNear: near, at: CACurrentMediaTime())
+        if abs(panel.alphaValue - opacity) > 0.001 { panel.alphaValue = opacity }
+    }
+
     /// Moves and restyles the bubble to match `style`.
     func apply(style: CameraStyle) {
         guard let panel, let area, let root = panel.contentView?.layer, let imageLayer else { return }
@@ -58,6 +91,9 @@ final class CameraBubble {
         imageLayer.frame = CGRect(x: layout.ring, y: layout.ring, width: layout.radius * 2, height: layout.radius * 2)
         imageLayer.cornerRadius = layout.radius
         CATransaction.commit()
+
+        hidesUnderPointer = style.hideUnderPointer
+        updateHideTimer()
     }
 
     func update(_ image: CGImage) {
@@ -69,6 +105,9 @@ final class CameraBubble {
     }
 
     func hide() {
+        hideTimer?.invalidate()
+        hideTimer = nil
+        hider = CameraAutoHide()
         panel?.orderOut(nil)
         panel = nil
         imageLayer = nil
