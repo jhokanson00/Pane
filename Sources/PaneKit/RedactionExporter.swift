@@ -17,7 +17,7 @@ public enum ExportError: LocalizedError {
 
 /// Writes a copy of a recording with every enabled finding covered by a frosted blur,
 /// and effects (pointer effects and the like) drawn on top. Audio is copied across
-/// untouched, unless there are click sounds to mix in.
+/// untouched, unless there are click sounds to mix in or the voice is polished.
 public enum RedactionExporter {
     /// - Parameters:
     ///   - clickSounds: Clicks to hear in the first audio track. With none, the
@@ -27,6 +27,8 @@ public enum RedactionExporter {
     ///     stay put; the copy itself starts at zero and lasts exactly as long as the range.
     ///   - cuts: Parts to leave out from inside that range (retakes, silences), closed up in
     ///     the copy. See `VideoEdit`.
+    ///   - polishVoice: Runs the microphone (a mono first audio track) through
+    ///     `VoicePolish`, planned from the part being kept. Other tracks stay as they are.
     public static func export(
         source: URL,
         to destination: URL,
@@ -35,6 +37,7 @@ public enum RedactionExporter {
         clickSounds: [PointerTrack.Click] = [],
         timeRange: ClosedRange<Double>? = nil,
         cuts: [ClosedRange<Double>] = [],
+        polishVoice: Bool = false,
         progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws {
         let asset = AVURLAsset(url: source)
@@ -71,6 +74,17 @@ public enum RedactionExporter {
             job.fades = fades.isEmpty ? nil : fades
         }
         job.clickSounds = clickSounds.isEmpty ? nil : ClickSoundMixer(clicks: clickSounds)
+        if polishVoice, let voice = audioTracks.first, VoicePolishAudio.isVoice(audioFormats.first ?? nil) {
+            let range = job.keep
+            // Reading the voice twice takes a few seconds an hour of it: off the async pool.
+            let plan = try await withCheckedThrowingContinuation { continuation in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    continuation.resume(with: Result { try VoicePolishAudio.plan(asset: asset, track: voice, timeRange: range) })
+                }
+            }
+            try Task.checkCancellation()
+            job.voicePolish = plan?.settings
+        }
         try await withTaskCancellationHandler {
             try await job.run()
         } onCancel: {
@@ -108,6 +122,8 @@ private final class ExportJob: @unchecked Sendable {
     var fades: JoinFades?
     /// Mixed into the first audio track (or a new one, if there's no audio).
     var clickSounds: ClickSoundMixer?
+    /// Applied to the first audio track (the microphone), before the click sounds.
+    var voicePolish: VoicePolishSettings?
 
     private let context = CIContext(options: [.cacheIntermediates: false])
     private let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
@@ -154,7 +170,7 @@ private final class ExportJob: @unchecked Sendable {
         // copy decodes every track: the reader then cuts the sound to the range exactly,
         // on the timeline. (Copied AAC packets carry the encoder's delay, and a copied
         // buffer running past the end hangs the writer's endSession.)
-        let decodes = audioTracks.indices.map { keep != nil || ($0 == 0 && clickSounds != nil) }
+        let decodes = audioTracks.indices.map { keep != nil || ($0 == 0 && (clickSounds != nil || voicePolish != nil)) }
         let audioOutputs = audioTracks.enumerated().map { index, track in
             AVAssetReaderTrackOutput(track: track, outputSettings: decodes[index] ? ClickSoundAudio.decodedSettings : nil)
         }
@@ -253,9 +269,23 @@ private final class ExportJob: @unchecked Sendable {
         }
         for (index, (output, input)) in zip(audioOutputs, audioInputs).enumerated() {
             let mixer = index == 0 ? clickSounds : nil
+            // The polish runs a few milliseconds behind: the stream keeps the audio on its
+            // timeline, and hands out what's left once the track has all been read.
+            let polish = index == 0 ? voicePolish.map { VoicePolishStream(settings: $0) } : nil
             let retimer = AudioRetimer()
             pump(input: input, label: "audio", group: group) { [self] in
-                guard !isCancelled, let read = output.copyNextSampleBuffer() else { return false }
+                guard !isCancelled else { return false }
+                var read = output.copyNextSampleBuffer()
+                if let polish {
+                    if let next = read {
+                        // Nil while the start is still in the polish's delay.
+                        guard let polished = polish.process(next) else { return true }
+                        read = polished
+                    } else {
+                        read = polish.finish()
+                    }
+                }
+                guard let read else { return false }
                 // Clicks and fades are placed by source time, so they go in before the shift.
                 let mixed = mixer.flatMap { ClickSoundAudio.mixed(read, with: $0) } ?? read
                 let sample = fades.flatMap { ClickSoundAudio.faded(mixed, with: $0) } ?? mixed

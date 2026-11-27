@@ -5,7 +5,7 @@ camera in a corner, and Pane finds and blurs emails, phone numbers, passwords an
 for you before you share. A teleprompter follows your voice as you read your script,
 and the sentences you say again are cut for you. Pointer highlights, click sounds, zoom
 toward clicks, keyboard shortcut badges and captions are all added at export, so they
-can be changed after you record. Native Swift, runs entirely on your Mac, free and open
+can be changed after you record, and your voice is evened out to sound clear and steady. Native Swift, runs entirely on your Mac, free and open
 source.
 
 ## Download
@@ -23,7 +23,8 @@ New to Pane? [HOWTO.md](HOWTO.md) is a short guide. The same guide opens in the 
 ## Privacy
 
 Everything happens on your Mac: recording, reading text on screen, blurring and
-captions all use Apple's on-device frameworks. Pane never uploads your recordings and
+captions all use Apple's on-device frameworks, and voice polish is Pane's own code
+running on your Mac. Pane never uploads your recordings and
 has no accounts, analytics or tracking. Its only network request is the update check,
 which downloads a small file from this repo's GitHub releases (and the first time you
 make captions, macOS may download its speech model). Recordings are saved to
@@ -313,6 +314,29 @@ circle (shortcut badges then sit just above them); and Send to Final Cut adds th
 project as editable captions. With a trim, the .srt and the Final Cut captions match the
 kept part.
 
+## Voice polish
+
+**Polish voice** in the review window (on by default, next to Export Video) makes the
+narration sound even and clear in the exported video, so a voice recorded from across a
+desk in an ordinary room sounds closer to one recorded in a studio. The original recording
+never changes. It works on the microphone only; system audio stays as it was, and click
+sounds are added after it. Export Video, Send to Final Cut and the "(Edited)" copy Pane
+saves when a recording stops all use it.
+
+Pane listens to the whole voice first (or the trimmed part), on your Mac:
+
+- It compares your speech's tone with a typical voice and corrects up to 6 dB in a few
+  broad bands: boom around 125 Hz, body at 250 to 500 Hz, honk at 1 to 2.5 kHz, and
+  harshness from 3 kHz up, with a little extra around 6 kHz where "s" sounds sit.
+- It cuts rumble below 80 Hz, softens "s" sounds only while they're too strong (5 to
+  9 kHz), and evens out loud and soft words with a gentle compressor.
+- It sets the loudness to -16 LUFS, the usual level for spoken video online, and keeps
+  peaks under -1 dB true peak so nothing clips after encoding.
+
+It doesn't remove background noise. It's built for one voice on the microphone;
+recordings without the microphone (system audio only) are left alone. The code is in
+`PaneKit/VoicePolish.swift`; check it on a recording with `pane-tool polish`.
+
 ## Building from source
 
 ```bash
@@ -393,6 +417,8 @@ swift run pane-tool captions "<recording>.mp4" [burned.mp4]   # captions as SRT;
 swift run pane-tool library                    # what Recording Management lists, with sizes
 swift run pane-tool follow "<recording>.mp4" script.txt  # how far behind the speaker the teleprompter stays
 swift run pane-tool retakes "<recording>.mp4" script.txt [out.mp4] [--pause long]  # the retakes Review would cut, and a copy without them
+swift run pane-tool polish "<recording>.mp4" build/test/voice.m4a  # voice polish only: loudness, peak and tone before and after
+swift run pane-tool polish-export "<recording>.mp4" build/test/polished.mp4 [3 72]  # Export Video with the voice polished, checked
 swift test
 ```
 
@@ -422,6 +448,8 @@ swift test
 | `Sources/PaneKit/VideoLibrary.swift` | One folder per video: names, listing, renaming, organizing |
 | `Sources/Pane/RecordingsView.swift` | The Recording Management window |
 | `Sources/PaneKit/VideoEdit.swift` | Trim plus cuts: what's kept, and time in the export |
+| `Sources/PaneKit/VoicePolish.swift` | Voice polish: analysis, EQ, de-esser, compressor, loudness, limiter |
+| `Sources/PaneKit/VoicePolishAudio.swift` | Voice polish on a recording's microphone track during export |
 
 You can also open `Package.swift` in Xcode to browse and edit the code.
 

@@ -453,11 +453,12 @@ final class ReviewSession: ObservableObject, Identifiable {
         let trim = trim
         let cuts = cuts
         let clickSounds = self.clickSounds()
+        let polishVoice = RecorderModel.shared.polishVoice
         exportTask = Task {
             do {
                 try await RedactionExporter.export(source: source, to: destination, findings: findings,
                                                    effects: effects, clickSounds: clickSounds, timeRange: trim,
-                                                   cuts: cuts) { value in
+                                                   cuts: cuts, polishVoice: polishVoice) { value in
                     Task { @MainActor [weak self] in
                         if case .exporting = self?.exportState { self?.exportState = .exporting(value) }
                     }
@@ -536,6 +537,7 @@ final class ReviewSession: ObservableObject, Identifiable {
         let clicks = pointer?.clicks ?? []
         let trim = trim
         let clickSounds = self.clickSounds()
+        let polishVoice = RecorderModel.shared.polishVoice
         exportTask = Task {
             do {
                 // The scan read the recording with the camera drawn in, so it never saw the
@@ -566,7 +568,7 @@ final class ReviewSession: ObservableObject, Identifiable {
                 let project = try await FinalCutHandoff.prepare(
                     name: name, screen: source, camera: separate ? clips.camera : nil, findings: findings,
                     effects: effects, clicks: clicks, clickSounds: clickSounds, in: folder, trim: trim,
-                    cuts: cuts, setAside: setAside, captions: captions
+                    cuts: cuts, setAside: setAside, captions: captions, polishVoice: polishVoice
                 ) { value in
                     let shown = share.lowerBound + value * (share.upperBound - share.lowerBound)
                     Task { @MainActor [weak self] in

@@ -83,6 +83,10 @@ final class RecorderModel: ObservableObject {
     /// With the camera on, also keep the screen and the camera as separate clips, so
     /// Send to Final Cut can put the camera on its own layer.
     @Published var finalCutClips: Bool { didSet { save(finalCutClips, "finalCutClips") } }
+    /// Voice polish: exports run the microphone through `VoicePolish` (even, clear speech
+    /// at -16 LUFS). The recording itself is never changed. With Auto-blur off, a recording
+    /// gets its "(Edited)" copy with it as soon as it stops.
+    @Published var polishVoice: Bool { didSet { save(polishVoice, "polishVoice") } }
     /// What the next recording is called, such as "Share a Project". Empty makes it
     /// "Untitled" with the time. Kept after recording, so another take gets "Take 2".
     @Published var videoTitle: String { didSet { save(videoTitle, "videoTitle") } }
@@ -153,6 +157,7 @@ final class RecorderModel: ObservableObject {
             "autoScan": true,
             "pointerEffects": true,
             "finalCutClips": true,
+            "polishVoice": true,
             "hideDesktopIcons": false,
             "showShortcuts": false,
             "detectedKinds": SensitiveKind.allCases.filter { $0 != .manual }.map(\.rawValue),
@@ -160,6 +165,7 @@ final class RecorderModel: ObservableObject {
         autoBlur = defaults.bool(forKey: "autoScan")
         pointerEffects = defaults.bool(forKey: "pointerEffects")
         finalCutClips = defaults.bool(forKey: "finalCutClips")
+        polishVoice = defaults.bool(forKey: "polishVoice")
         videoTitle = defaults.string(forKey: "videoTitle") ?? ""
         showShortcuts = defaults.bool(forKey: "showShortcuts")
         detectedKinds = Set((defaults.stringArray(forKey: "detectedKinds") ?? []).compactMap(SensitiveKind.init))
@@ -351,7 +357,7 @@ final class RecorderModel: ObservableObject {
             }
             if autoBlur {
                 scanLastRecording()
-            } else if pointerEffects {
+            } else if pointerEffects || polishVoice {
                 addPointerEffects()
             }
         } catch {
@@ -462,10 +468,14 @@ final class RecorderModel: ObservableObject {
     }
 
     /// Saves the last recording's "(Edited)" copy with pointer effects in the style last
-    /// chosen in Review, without scanning. Nothing has to be read, so it takes a fraction
-    /// of a scan's time: about 2 seconds for a 17-second recording.
+    /// chosen in Review (when they're on) and the voice polished (when that's on), without
+    /// scanning. Nothing has to be read for the pointer, so it takes a fraction of a scan's
+    /// time: about 2 seconds for a 17-second recording.
     func addPointerEffects() {
-        guard let url = lastRecordingURL, scanTask == nil, let track = PointerTrack.load(from: url) else { return }
+        guard let url = lastRecordingURL, scanTask == nil else { return }
+        let track = pointerEffects ? PointerTrack.load(from: url) : nil
+        let polishVoice = polishVoice
+        guard track != nil || polishVoice else { return }
         scanState = .addingPointer(0)
         scanTask = Task {
             // A cancelled scan has already been replaced by whatever cancelled it.
@@ -475,17 +485,21 @@ final class RecorderModel: ObservableObject {
                 let style = PointerEffectStyle.saved
                 // The zoom goes after the pointer effects so they grow with it, and the
                 // shortcut badges after the zoom so they don't.
-                let effects: [any FrameEffect] = [PointerRenderer(track: track, style: style, videoSize: videoSize) as (any FrameEffect)?,
-                                                  ClickZoomEffect(track: track, zoom: style.zoom),
-                                                  ShortcutBadgeRenderer.saved(for: url, videoSize: videoSize)].compactMap { $0 }
-                let clickSounds = track.clickSounds(style: style)
-                guard !effects.isEmpty || !clickSounds.isEmpty else {
+                var effects: [any FrameEffect] = []
+                var clickSounds: [PointerTrack.Click] = []
+                if let track {
+                    effects = [PointerRenderer(track: track, style: style, videoSize: videoSize) as (any FrameEffect)?,
+                               ClickZoomEffect(track: track, zoom: style.zoom),
+                               ShortcutBadgeRenderer.saved(for: url, videoSize: videoSize)].compactMap { $0 }
+                    clickSounds = track.clickSounds(style: style)
+                }
+                guard !effects.isEmpty || !clickSounds.isEmpty || polishVoice else {
                     scanState = .idle
                     return
                 }
                 let destination = ReviewSession.editedURL(for: url)
                 try await RedactionExporter.export(source: url, to: destination, findings: [], effects: effects,
-                                                   clickSounds: clickSounds) { progress in
+                                                   clickSounds: clickSounds, polishVoice: polishVoice) { progress in
                     Task { @MainActor [weak self] in
                         guard let self, case .addingPointer(let shown) = self.scanState, progress > shown else { return }
                         self.scanState = .addingPointer(progress)

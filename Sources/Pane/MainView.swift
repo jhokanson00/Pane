@@ -230,11 +230,13 @@ private struct LastRecordingRow: View {
                     Button("Review") { model.reviewLastRecording() }
                 case .addingPointer(let progress):
                     ProgressView(value: progress) {
-                        Text("Adding pointer effects… \(Int(progress * 100))%")
+                        Text(model.pointerEffects
+                             ? "Adding pointer effects… \(Int(progress * 100))%"
+                             : "Polishing the voice… \(Int(progress * 100))%")
                     }
                 case .exported(let edited):
                     Image(systemName: "cursorarrow.click.2").foregroundStyle(.green)
-                    Text("Saved a copy with pointer effects.")
+                    Text(model.pointerEffects ? "Saved a copy with pointer effects." : "Saved a copy with the voice polished.")
                     Spacer()
                     Button("Play") { NSWorkspace.shared.open(edited) }
                     Button("Review") { model.reviewLastRecording() }
