@@ -238,19 +238,22 @@ public enum FinalCutHandoff {
     ///   - setAside: Parts kept but put on a layer of their own (retakes kept, to decide
     ///     on in Final Cut), in seconds.
     ///   - captions: Added to the project as captions, not drawn into the screen.
+    ///   - polishVoice: The screen clip's microphone goes through `VoicePolish` (see
+    ///     `RedactionExporter.export`). It's planned from the whole recording, since the
+    ///     clip stays whole and the project trims it.
     /// - Returns: The project file, to open in Final Cut.
     public static func prepare(
         name: String, screen: URL, camera: URL?, findings: [Finding], effects: [any FrameEffect],
         clicks: [PointerTrack.Click], clickSounds: [PointerTrack.Click] = [], in folder: URL,
         trim: ClosedRange<Double>? = nil, cuts: [ClosedRange<Double>] = [], setAside: [ClosedRange<Double>] = [],
-        captions: Captions? = nil, progress: @escaping @Sendable (Double) -> Void = { _ in }
+        captions: Captions? = nil, polishVoice: Bool = false, progress: @escaping @Sendable (Double) -> Void = { _ in }
     ) async throws -> URL {
         let fileManager = FileManager.default
         try fileManager.createDirectory(at: folder, withIntermediateDirectories: true)
 
         let screenOut = folder.appendingPathComponent("Screen.mp4")
         try await RedactionExporter.export(source: screen, to: screenOut, findings: findings, effects: effects,
-                                           progress: { progress($0 * 0.97) })
+                                           polishVoice: polishVoice, progress: { progress($0 * 0.97) })
         var cameraOut: URL?
         if let camera, fileManager.fileExists(atPath: camera.path) {
             let destination = folder.appendingPathComponent("Camera.mov")

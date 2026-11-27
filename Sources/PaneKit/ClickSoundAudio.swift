@@ -92,7 +92,7 @@ enum ClickSoundAudio {
         Int(CMTimeConvertScale(time, timescale: CMTimeScale(ClickSound.sampleRate), method: .roundHalfAwayFromZero).value)
     }
 
-    fileprivate static func makeBlock(length: Int) -> CMBlockBuffer? {
+    static func makeBlock(length: Int) -> CMBlockBuffer? {
         var block: CMBlockBuffer?
         let status = CMBlockBufferCreateWithMemoryBlock(
             allocator: kCFAllocatorDefault, memoryBlock: nil, blockLength: length, blockAllocator: kCFAllocatorDefault,
@@ -101,7 +101,7 @@ enum ClickSoundAudio {
         return status == noErr ? block : nil
     }
 
-    fileprivate static func makeSample(block: CMBlockBuffer, format: CMFormatDescription, frames: Int,
+    static func makeSample(block: CMBlockBuffer, format: CMFormatDescription, frames: Int,
                                        time: CMTime) -> CMSampleBuffer? {
         var sample: CMSampleBuffer?
         let status = CMAudioSampleBufferCreateReadyWithPacketDescriptions(

@@ -21,6 +21,8 @@
 //   swift run pane-tool captions video.mp4 [out.mp4]  captions from the narration as SRT; optionally burned into a copy
 //   swift run pane-tool follow audio.wav script.txt  how closely the teleprompter follows the narration, live
 //   swift run pane-tool retakes video.mp4 script.txt  the retakes Pane would cut, from the narration and script
+//   swift run pane-tool polish video.mp4 out.m4a  voice polish on the microphone only, with before/after measurements
+//   swift run pane-tool polish-export video.mp4 out.mp4 [from to]  Export Video with the voice polished, checked
 import AppKit
 import AVFoundation
 import PaneKit
@@ -35,6 +37,9 @@ func fail(_ message: String) -> Never {
 func formatTime(_ t: Double) -> String { String(format: "%.2fs", t) }
 
 switch args.first {
+case "polish", "polish-export":
+    try await PolishTool.run(args)
+
 case "sample":
     guard args.count == 2 else { fail("usage: pane-tool sample <out.mp4>") }
     try await SampleVideo.write(to: URL(fileURLWithPath: args[1]))

@@ -596,6 +596,7 @@ private struct ClickRow: View {
 
 private struct ExportPanel: View {
     @ObservedObject var session: ReviewSession
+    @ObservedObject private var model = RecorderModel.shared
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -603,6 +604,10 @@ private struct ExportPanel: View {
                 VideoNameRow(session: session)
             }
             CaptionsSection(session: session)
+            Toggle("Polish voice", isOn: $model.polishVoice)
+                .help("Evens out the microphone's tone and loudness in the exported video: less boom, honk and "
+                      + "harsh \"s\" sounds, at a steady streaming level. The original recording isn't changed.")
+                .disabled(session.isExporting)
             switch session.exportState {
             case .idle, .failed:
                 if case .failed(let message) = session.exportState {
