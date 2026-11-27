@@ -9,6 +9,8 @@ public final class CaptionRenderer: FrameEffect, @unchecked Sendable {
     private let videoSize: CGSize
     /// The camera circle in pixels, bottom-left origin.
     private let camera: CGRect?
+    /// When the camera was hidden (pointer over it).
+    private let cameraHidden: [CameraHiddenSpan]
     private let lock = NSLock()
     private var cache: [Int: (image: CIImage, origin: CGPoint)] = [:]
 
@@ -16,10 +18,14 @@ public final class CaptionRenderer: FrameEffect, @unchecked Sendable {
     ///   - videoSize: The video's size in pixels.
     ///   - cameraCircle: Where the camera circle is (normalized, bottom-left origin), if
     ///     it's drawn into the video.
-    public init?(captions: Captions, videoSize: CGSize, cameraCircle: CGRect?) {
+    ///   - cameraHidden: When the camera was hidden because the pointer was over it. A
+    ///     caption that shows only while it was hidden doesn't need to keep clear of it.
+    public init?(captions: Captions, videoSize: CGSize, cameraCircle: CGRect?,
+                 cameraHidden: [CameraHiddenSpan]? = nil) {
         guard !captions.cues.isEmpty, videoSize.width > 0, videoSize.height > 0 else { return nil }
         self.captions = captions
         self.videoSize = videoSize
+        self.cameraHidden = cameraHidden ?? []
         camera = cameraCircle.flatMap { circle in
             guard circle.width > 0, circle.height > 0 else { return nil }
             return CGRect(x: circle.minX * videoSize.width, y: circle.minY * videoSize.height,
@@ -53,7 +59,9 @@ public final class CaptionRenderer: FrameEffect, @unchecked Sendable {
     private func rendered(_ index: Int) -> (CIImage, CGPoint)? {
         if let hit = lock.withLock({ cache[index] }) { return hit }
         guard let image = Self.draw(captions.cues[index].lines, videoSize: videoSize) else { return nil }
-        let origin = place(CGSize(width: image.width, height: image.height))
+        let cue = captions.cues[index]
+        let origin = place(CGSize(width: image.width, height: image.height),
+                           cameraShown: !cameraHidden.covers(from: cue.start, to: cue.end))
         // Pixel values as drawn, with no color matching: they're already screen colors.
         let result = (CIImage(cgImage: image, options: [.colorSpace: NSNull()]), origin)
         lock.withLock { cache[index] = result }
@@ -70,11 +78,11 @@ public final class CaptionRenderer: FrameEffect, @unchecked Sendable {
 
     /// Bottom center, unless that covers the camera: then slid sideways away from it,
     /// or lifted above it if sliding isn't enough.
-    func place(_ size: CGSize) -> CGPoint {
+    func place(_ size: CGSize, cameraShown: Bool = true) -> CGPoint {
         let margin = (videoSize.height * 0.02).rounded()
         var box = CGRect(x: ((videoSize.width - size.width) / 2).rounded(), y: (videoSize.height * 0.06).rounded(),
                          width: size.width, height: size.height)
-        guard let camera, box.intersects(camera.insetBy(dx: -margin, dy: -margin)) else { return box.origin }
+        guard cameraShown, let camera, box.intersects(camera.insetBy(dx: -margin, dy: -margin)) else { return box.origin }
         let slid = camera.midX > videoSize.width / 2
             ? box.offsetBy(dx: camera.minX - margin - box.maxX, dy: 0)
             : box.offsetBy(dx: camera.maxX + margin - box.minX, dy: 0)

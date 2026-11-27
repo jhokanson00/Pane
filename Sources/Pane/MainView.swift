@@ -437,6 +437,9 @@ private struct SettingsForm: View {
                     .pickerStyle(.segmented)
                     Toggle("Mirror", isOn: $model.cameraStyle.mirrored)
                     Toggle("Show bubble on screen while recording", isOn: $model.cameraStyle.showBubbleWhileRecording)
+                    Toggle("Hide camera under the pointer", isOn: $model.cameraStyle.hideUnderPointer)
+                        .help("Fades the camera out while the pointer is over it, in the video and the bubble, so "
+                              + "what's under it shows. It comes back when the pointer moves away.")
                     Toggle("Keep the camera as its own clip for Final Cut", isOn: $model.finalCutClips)
                         .help("Also saves the screen and the camera separately, so Send to Final Cut puts the camera on "
                               + "its own layer you can move, resize or cut. Uses more disk space.")

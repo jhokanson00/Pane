@@ -9,6 +9,18 @@ import PaneKit
 /// Movement and clicks come from a global event monitor, which needs no extra
 /// permission. Events on Pane itself (like the Stop button) aren't seen, so they don't
 /// show up as effects; a 60-per-second check fills in position if events go quiet.
+/// Where the pointer is right now, within the area being recorded, for the recorder to
+/// read on its own queue (to hide the camera under the pointer). Normalized (0 to 1),
+/// bottom-left origin, like PointerTrack; nil until it's known.
+final class PointerLocation: @unchecked Sendable {
+    private let lock = NSLock()
+    private var point: CGPoint?
+
+    var current: CGPoint? { lock.withLock { point } }
+
+    func set(_ value: CGPoint?) { lock.withLock { point = value } }
+}
+
 @MainActor
 final class PointerRecorder {
     enum Area {
@@ -44,6 +56,8 @@ final class PointerRecorder {
     private var moveMonitor: Any?
     /// While paused nothing is logged; the video has no frames from then either.
     private var isPaused = false
+    /// Kept up to date with the newest position, when set.
+    var location: PointerLocation?
 
     init(area: Area) {
         self.area = area
@@ -132,6 +146,7 @@ final class PointerRecorder {
     }
 
     private func add(_ sample: Sample) {
+        location?.set(normalizedNow(sample.point))
         // While the pointer is still, only the start and end of the stillness matter.
         if samples.count >= 2,
            samples[samples.count - 1].point == sample.point, samples[samples.count - 2].point == sample.point,
@@ -141,6 +156,17 @@ final class PointerRecorder {
         } else {
             samples.append(sample)
         }
+    }
+
+    /// `point` within the recorded area as it is now (the window's latest frame).
+    private func normalizedNow(_ point: CGPoint) -> CGPoint? {
+        let frame: CGRect
+        switch area {
+        case .display(let display): frame = display
+        case .window(_, let initial): frame = windowFrames.last?.frame ?? initial
+        }
+        guard frame.width > 0, frame.height > 0 else { return nil }
+        return CGPoint(x: (point.x - frame.minX) / frame.width, y: (point.y - frame.minY) / frame.height)
     }
 
     /// Event timestamps share the clock the recording uses; fall back to "now" if not.

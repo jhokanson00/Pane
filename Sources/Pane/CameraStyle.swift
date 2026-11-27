@@ -63,6 +63,9 @@ struct CameraStyle: Codable, Equatable {
     /// Show a matching bubble on your screen while recording, so you can see yourself.
     /// It's never captured; the circle in the video is drawn separately.
     var showBubbleWhileRecording = true
+    /// Fade the camera out while the pointer is over it (video and bubble), so what's
+    /// under it can be seen. See CameraAutoHide.
+    var hideUnderPointer = true
 
     init() {}
 
@@ -80,6 +83,7 @@ struct CameraStyle: Codable, Equatable {
         mirrored = try c.decodeIfPresent(Bool.self, forKey: .mirrored) ?? d.mirrored
         showBubbleWhileRecording = try c.decodeIfPresent(Bool.self, forKey: .showBubbleWhileRecording)
             ?? d.showBubbleWhileRecording
+        hideUnderPointer = try c.decodeIfPresent(Bool.self, forKey: .hideUnderPointer) ?? d.hideUnderPointer
     }
 }
 

@@ -70,7 +70,8 @@ extension ReviewSession {
     func captionEffect(cameraSeparate: Bool) -> (any FrameEffect)? {
         guard burnCaptions, let captions = exportCaptions else { return nil }
         return CaptionRenderer(captions: captions, videoSize: videoSize,
-                               cameraCircle: cameraSeparate ? nil : pointer?.cameraCircle)
+                               cameraCircle: cameraSeparate ? nil : pointer?.cameraCircle,
+                               cameraHidden: pointer?.cameraHidden)
     }
 
     /// The captions as exported: without the words in cut retakes, which are made again
