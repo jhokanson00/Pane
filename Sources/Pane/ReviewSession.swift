@@ -568,7 +568,8 @@ final class ReviewSession: ObservableObject, Identifiable {
                 let project = try await FinalCutHandoff.prepare(
                     name: name, screen: source, camera: separate ? clips.camera : nil, findings: findings,
                     effects: effects, clicks: clicks, clickSounds: clickSounds, in: folder, trim: trim,
-                    cuts: cuts, setAside: setAside, captions: captions, polishVoice: polishVoice
+                    cuts: cuts, setAside: setAside, captions: captions, polishVoice: polishVoice,
+                    cameraHidden: pointer?.cameraHidden ?? []
                 ) { value in
                     let shown = share.lowerBound + value * (share.upperBound - share.lowerBound)
                     Task { @MainActor [weak self] in

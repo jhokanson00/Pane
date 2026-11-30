@@ -111,7 +111,7 @@ Click **Make Captions** (needs macOS 26). Pane turns your narration into caption
 
 - **Polish voice** (on unless you turn it off) makes your voice sound clear and even in the exported video: less boom, less harsh "s", and a steady volume. It only changes the copy, never your recording.
 - **Export Video** saves an "(Edited)" copy next to your recording. The original never changes.
-- **Send to Final Cut** opens the video in Final Cut Pro, with your camera on its own layer and a marker at every click. The camera layer isn't blurred. With Auto-blur on, Pane also reads the screen behind the camera and blurs what it finds there on the screen layer, so it stays blurred if you move the camera. Still watch what moving it uncovers.
+- **Send to Final Cut** opens the video in Final Cut Pro, with your camera on its own layer (transparent around the circle) and a marker at every click. Where the camera hid under the pointer while recording, it fades out at the same moments in Final Cut too. The camera layer isn't blurred. With Auto-blur on, Pane also reads the screen behind the camera and blurs what it finds there on the screen layer, so it stays blurred if you move the camera. Still watch what moving it uncovers.
 
 ## Find, rename and clean up videos
 
