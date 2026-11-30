@@ -16,9 +16,6 @@ public struct FinalCutProject: Sendable {
     /// The camera over transparency, the same size and length as the screen.
     public var camera: URL?
     public var cameraFrames: Int
-    /// Where the camera clip sits in the frame (pixels, top-left origin) when it was
-    /// cropped to the circle (see `CameraClip`); nil when it's the full frame.
-    public var cameraCrop: CGRect?
     /// When the camera was hidden under the pointer in the recording. The camera clip
     /// fades out and back in at the same moments, as opacity keyframes.
     public var cameraHidden: [CameraHiddenSpan] = []
@@ -84,13 +81,8 @@ public struct FinalCutProject: Sendable {
             "        </asset>",
         ]
         if let camera {
-            var cameraFormat = "r1"
-            if let crop = cameraCrop {
-                cameraFormat = "rcam"
-                lines.append(#"        <format id="rcam" frameDuration="1/\#(frameRate)s" width="\#(Int(crop.width))" height="\#(Int(crop.height))" colorSpace="1-1-1 (Rec. 709)"/>"#)
-            }
             lines += [
-                #"        <asset id="r3" name="Camera" start="0s" duration="\#(time(cameraFrames))" hasVideo="1" format="\#(cameraFormat)" videoSources="1">"#,
+                #"        <asset id="r3" name="Camera" start="0s" duration="\#(time(cameraFrames))" hasVideo="1" format="r1" videoSources="1">"#,
                 #"            <media-rep kind="original-media" src="\#(escape(camera.absoluteString))"/>"#,
                 "        </asset>",
             ]
@@ -200,19 +192,9 @@ public struct FinalCutProject: Sendable {
     /// iTT captions connected to the screen clip, on whole frames and never overlapping,
     /// which Final Cut requires within a caption role. Like the markers they're placed on
     /// the screen file's own timeline, so a trim cuts off the parts outside it.
-    /// The camera clip's settings: put back where it was drawn when it's cropped to the
-    /// circle, and faded out wherever the recording hid it under the pointer.
+    /// The camera clip's settings: faded out wherever the recording hid it under the pointer.
     private func cameraAdjustments(in kept: Range<Int>) -> [String] {
         var lines: [String] = []
-        if let crop = cameraCrop {
-            // Shown at its own size (no fit), moved from the middle of the frame. Final Cut
-            // measures position in percent of the frame's height, with y going up.
-            let h = Double(height)
-            let x = (crop.midX - Double(width) / 2) / h * 100
-            let y = (h / 2 - crop.midY) / h * 100
-            lines.append(#"<adjust-conform type="none"/>"#)
-            lines.append(#"<adjust-transform position="\#(Self.number(x)) \#(Self.number(y))"/>"#)
-        }
         let keyframes = cameraFadeKeyframes(near: kept)
         if !keyframes.isEmpty {
             lines.append(#"<adjust-blend amount="1">"#)
@@ -266,11 +248,6 @@ public struct FinalCutProject: Sendable {
             add(fade.shown, 1)
         }
         return keyframes
-    }
-
-    private static func number(_ value: Double) -> String {
-        let rounded = (value * 10_000).rounded() / 10_000
-        return rounded == rounded.rounded() ? String(Int(rounded)) : String(rounded)
     }
 
     private func captionLines(lane: Int, in kept: Range<Int>, clip: Int) -> [String] {
@@ -347,15 +324,14 @@ public enum FinalCutHandoff {
         try await RedactionExporter.export(source: screen, to: screenOut, findings: findings, effects: effects,
                                            polishVoice: polishVoice, progress: { progress($0 * screenShare) })
         var cameraOut: URL?
-        var cameraCrop: CGRect?
         if let camera, hasCamera {
             let destination = folder.appendingPathComponent("Camera.mov")
             try? fileManager.removeItem(at: destination)
-            // Cropped to the circle and tagged so Final Cut sees its transparency (CameraClip).
-            cameraCrop = try await CameraClip.makeFinalCutClip(from: camera, to: destination) { value in
+            // Tagged so Final Cut sees its transparency (CameraClip).
+            let written = try await CameraClip.makeFinalCutClip(from: camera, to: destination) { value in
                 progress(screenShare + value * (0.97 - screenShare))
             }
-            if cameraCrop == nil {
+            if !written {
                 // Nothing drawn in it: a plain copy (a clone on the same disk, so instant).
                 try? fileManager.removeItem(at: destination)
                 try fileManager.copyItem(at: camera, to: destination)
@@ -398,7 +374,6 @@ public enum FinalCutHandoff {
         project.cuts = cuts.map(frameRange)
         project.setAside = setAside.map(frameRange)
         project.captions = captions
-        project.cameraCrop = cameraCrop
         project.cameraHidden = cameraHidden
         let projectURL = folder.appendingPathComponent(name).appendingPathExtension("fcpxml")
         try project.xml.write(to: projectURL, atomically: true, encoding: .utf8)

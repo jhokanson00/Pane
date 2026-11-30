@@ -143,30 +143,24 @@ final class FinalCutProjectTests: XCTestCase {
         XCTAssertFalse(project.xml.contains("caption"))
     }
 
-    /// A camera cropped to the circle is shown at its own size and moved back into place,
-    /// and fades out where the recording hid it under the pointer.
-    private var cameraCroppedAndFading: FinalCutProject {
+    /// The camera fades out where the recording hid it under the pointer.
+    private var cameraFading: FinalCutProject {
         var p = project
-        p.cameraCrop = CGRect(x: 1200, y: 700, width: 300, height: 220)
         p.cameraHidden = [CameraHiddenSpan(start: 2, end: 4), CameraHiddenSpan(start: 4.2, end: 5), CameraHiddenSpan(start: 20, end: 21)]
         return p
     }
 
-    func testCroppedCameraIsPlacedAndFades() {
-        let xml = cameraCroppedAndFading.xml
-        XCTAssertTrue(xml.contains(#"<format id="rcam" frameDuration="1/30s" width="300" height="220""#))
-        XCTAssertTrue(xml.contains(#"format="rcam" videoSources="1">"#))
-        XCTAssertTrue(xml.contains(#"<adjust-conform type="none"/>"#))
-        // Centre (1350, 810) in a 1560 x 960 frame: 570 px right, 330 px down, in percent of 960.
-        XCTAssertTrue(xml.contains(#"<adjust-transform position="59.375 -34.375"/>"#), xml)
+    func testCameraFadesWhereItWasHidden() {
+        let xml = cameraFading.xml
         XCTAssertTrue(xml.contains(#"<param name="amount">"#))
+        XCTAssertFalse(xml.contains("adjust-transform"))
         // Out around 2 s, still hidden when the pointer returns at 4.2 s, back around 5 s.
-        let keys = cameraCroppedAndFading.cameraFadeKeyframes(near: 0..<900)
+        let keys = cameraFading.cameraFadeKeyframes(near: 0..<900)
         XCTAssertEqual(keys.map(\.frame), [57, 63, 146, 154, 597, 603, 626, 635])
         XCTAssertEqual(keys.map(\.value), [1, 0, 0, 1, 1, 0, 0, 1])
         // Spans far from a clip aren't keyframed on it.
-        XCTAssertEqual(cameraCroppedAndFading.cameraFadeKeyframes(near: 0..<60).count, 4)
-        // Without a crop or hidden spans the camera clip is as before.
+        XCTAssertEqual(cameraFading.cameraFadeKeyframes(near: 0..<60).count, 4)
+        // Without hidden spans the camera clip is as before.
         XCTAssertTrue(project.xml.contains(#"name="Camera" duration="899/30s"/>"#))
     }
 
@@ -185,7 +179,7 @@ final class FinalCutProjectTests: XCTestCase {
         let setAsideOnly = { var p = self.project; p.camera = nil; p.audioTracks = 0; p.setAside = [30..<60]; return p }()
         for project in [project, plain, trimmed, projectWithClickSounds, soundsOnly, trimmedWithSounds, captioned,
                         captionsOnly, everything, everythingCut, everythingSetAside, setAsideOnly,
-                        cameraCroppedAndFading, { var p = self.cameraCroppedAndFading; p.setAside = [30..<200]; return p }()] {
+                        cameraFading, { var p = self.cameraFading; p.setAside = [30..<200]; return p }()] {
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("pane-\(UUID()).fcpxml")
             try project.xml.write(to: file, atomically: true, encoding: .utf8)
             defer { try? FileManager.default.removeItem(at: file) }

@@ -250,9 +250,8 @@ screen on the timeline, the camera on its own layer above it, and a marker at ev
 click. Turn off "Keep the camera as its own clip for Final Cut" in the Camera settings
 to save disk space; the screen then goes over with the camera already in it.
 
-The camera clip Final Cut gets is cropped to the circle (with its border and shadow) and
-placed back where it was, so it stays small, and it's written with the tags Final Cut
-needs to see its transparent background. Where the camera hid under the pointer while
+The camera clip Final Cut gets is written with the tags Final Cut needs to see its
+transparent background (straight alpha, Rec. 709). Where the camera hid under the pointer while
 recording, the camera layer gets opacity keyframes that fade it out and back in at the
 same moments, which you can change in Final Cut.
 

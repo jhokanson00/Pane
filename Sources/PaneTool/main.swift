@@ -324,11 +324,11 @@ case "finalcut":
     print("\(result.findings.count) blurs; wrote \(project.path) in \(String(format: "%.1f", Date().timeIntervalSince(start)))s")
 
 case "camera-clip":
-    // The camera clip as Send to Final Cut makes it: cropped to the circle, tagged for Final Cut.
+    // The camera clip as Send to Final Cut makes it: tagged so Final Cut sees its transparency.
     guard args.count == 3 else { fail("usage: pane-tool camera-clip <camera.mov> <out.mov>") }
     let start = Date()
-    let crop = try await CameraClip.makeFinalCutClip(from: URL(fileURLWithPath: args[1]), to: URL(fileURLWithPath: args[2]))
-    print(crop.map { "Cropped to \($0) in \(String(format: "%.1f", Date().timeIntervalSince(start)))s" } ?? "Nothing drawn; nothing written")
+    let written = try await CameraClip.makeFinalCutClip(from: URL(fileURLWithPath: args[1]), to: URL(fileURLWithPath: args[2]))
+    print(written ? "Wrote it in \(String(format: "%.1f", Date().timeIntervalSince(start)))s" : "Nothing drawn; nothing written")
 
 case "behind-camera":
     try await BehindCameraTool.run(args)

@@ -5,30 +5,32 @@ import VideoToolbox
 /// The camera clip for Final Cut. Pane records it as HEVC with premultiplied alpha and
 /// no colour tags, and Final Cut doesn't see that alpha (it shows the clip as plain
 /// "HEVC" and fills the transparent part with black). The clip is written again the way
-/// Apple's own converter writes HEVC with alpha (straight alpha, Rec. 709 tags), cropped
-/// to the part with the camera in it. ProRes 4444 would also work but takes about 35
-/// times the space (3.9 GB for 7 minutes of a 484-pixel crop).
+/// Apple's own converter writes HEVC with alpha: straight alpha and Rec. 709 tags.
+/// It stays the full frame, the same size as the screen: Final Cut sizes a clip from the
+/// project's frame, so a clip cropped to the circle came in stretched. The empty part
+/// costs next to nothing in HEVC; ProRes 4444 would take about 35 times the space.
 public enum CameraClip {
     /// Writes `source` (camera over transparency, full frame) to `destination` as HEVC
-    /// with straight alpha, cropped to where the camera is drawn.
-    /// - Returns: Where the crop sits in the frame (pixels, top-left origin), or nil when
-    ///   no frame has anything drawn (nothing is written then).
+    /// with straight alpha and Rec. 709 tags, at the same size.
+    /// - Returns: false when no frame has anything drawn (nothing is written then).
+    @discardableResult
     public static func makeFinalCutClip(from source: URL, to destination: URL,
-                                        progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> CGRect? {
+                                        progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> Bool {
         let asset = AVURLAsset(url: source)
-        guard let track = try await asset.loadTracks(withMediaType: .video).first else { return nil }
+        guard let track = try await asset.loadTracks(withMediaType: .video).first else { return false }
         let duration = try await asset.load(.duration).seconds
         let size = try await track.load(.naturalSize)
         let width = Int(size.width), height = Int(size.height)
         return try await Task.detached(priority: .userInitiated) {
-            guard let crop = try findDrawnArea(asset: asset, track: track, width: width, height: height) else { return nil }
-            try convert(asset: asset, track: track, crop: crop, duration: duration, to: destination, progress: progress)
-            return CGRect(x: crop.minX, y: crop.minY, width: crop.width, height: crop.height)
+            guard try findDrawnArea(asset: asset, track: track, width: width, height: height) != nil else { return false }
+            let frame = CGRect(x: 0, y: 0, width: width & ~1, height: height & ~1)
+            try convert(asset: asset, track: track, crop: frame, duration: duration, to: destination, progress: progress)
+            return true
         }.value
     }
 
     /// Alpha that counts as drawn. HEVC leaves faint alpha (1 to 15) scattered over the
-    /// empty part of the frame; the shadow's faint edge below this is lost to the crop.
+    /// empty part of the frame.
     static let drawnAlpha: UInt8 = 16
 
     private static let readSettings: [String: Any] = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
@@ -94,8 +96,8 @@ public enum CameraClip {
                 AVVideoYCbCrMatrixKey: AVVideoYCbCrMatrix_ITU_R_709_2,
             ],
             AVVideoCompressionPropertiesKey: [
-                // About 3 Mbit/s for a 500-pixel circle, like the full-frame recording gets.
-                AVVideoAverageBitRateKey: max(1_500_000, cropW * cropH * 12),
+                // Mostly empty, so a low rate keeps the circle sharp: about 3 Mbit/s at 2560 x 1352.
+                AVVideoAverageBitRateKey: max(1_500_000, cropW * cropH),
                 kVTCompressionPropertyKey_AlphaChannelMode as String: kVTAlphaChannelMode_StraightAlpha,
                 kVTCompressionPropertyKey_TargetQualityForAlpha as String: 0.9,
             ] as [String: Any],
